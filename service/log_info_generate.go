@@ -362,6 +362,10 @@ func InjectTieredBillingInfo(other *model.LogOther, relayInfo *relaycommon.Relay
 	}
 	other.SetPublic("billing_mode", "tiered_expr")
 	other.SetPublic("expr_b64", base64.StdEncoding.EncodeToString([]byte(snap.ExprString)))
+	if relayInfo.AudioDurationSource != "" && relayInfo.BillingAudioSeconds != nil {
+		other.SetPublic("audio_seconds", *relayInfo.BillingAudioSeconds)
+		other.SetPublic("audio_source", relayInfo.AudioDurationSource)
+	}
 	if result != nil {
 		if tokens := result.BillingTokens; tokens != nil && result.BillingUnit == billingexpr.BillingUnitToken {
 			other.SetPublic("image_cache_tokens", tokens.ImgCR)

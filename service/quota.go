@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -14,8 +15,9 @@ import (
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
-	"github.com/QuantumNous/new-api/types"
+	hosttypes "github.com/QuantumNous/new-api/types"
 
 	"github.com/bytedance/gopkg/util/gopool"
 
@@ -83,6 +85,39 @@ func calculateAudioQuota(info QuotaInfo) (int, *common.QuotaClamp) {
 	}
 
 	return common.QuotaFromDecimalChecked(quota)
+}
+
+// ReserveAudioDuration rounds cumulative input, never individual frames.
+// A short window avoids a pair of DB writes on every small chunk. If the
+// balance cannot cover that window, try just the pending audio.
+func ReserveAudioDuration(info *relaycommon.RelayInfo, seconds float64) *types.NewAPIError {
+	snap := info.TieredBillingSnapshot
+	request := *info.BillingRequestInput
+	request.AudioSeconds = &seconds
+	next, err := billingexpr.ComputeTieredQuotaWithRequest(snap, billingexpr.TokenParams{}, request)
+	if err != nil || next.Clamp != nil {
+		return types.NewErrorWithStatusCode(errors.New("invalid audio duration charge"), types.ErrorCodeModelPriceError, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+	}
+	target := next.ActualQuotaAfterGroup
+	if target == 0 || target <= info.Billing.GetPreConsumedQuota() {
+		return nil
+	}
+	window := min(seconds+1, float64(billingexpr.MaxAudioSeconds))
+	request.AudioSeconds = &window
+	ahead, err := billingexpr.ComputeTieredQuotaWithRequest(snap, billingexpr.TokenParams{}, request)
+	if err == nil && ahead.Clamp == nil && ahead.ActualQuotaAfterGroup > target {
+		if err := info.Billing.ReserveBeforeSubmit(ahead.ActualQuotaAfterGroup); err == nil {
+			return nil
+		}
+	}
+	if err := info.Billing.ReserveBeforeSubmit(target); err != nil {
+		var apiErr *types.NewAPIError
+		if errors.As(err, &apiErr) {
+			return apiErr
+		}
+		return types.NewError(err, types.ErrorCodeInsufficientUserQuota, types.ErrOptionWithSkipRetry())
+	}
+	return nil
 }
 
 // PreWssConsumeQuota charges the usage of one Realtime response and returns
@@ -209,7 +244,7 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, mod
 
 	totalTokens := usage.TotalTokens
 	var logContent []*common.Message
-	if !usePrice {
+	if !usePrice && !relayInfo.IsMeteredRealtime() {
 		logContent = append(logContent, common.NewMessage("Model ratio {{model_ratio}}, completion ratio {{completion_ratio}}, audio ratio {{audio_ratio}}, audio completion ratio {{audio_completion_ratio}}, group ratio {{group_ratio}}", map[string]any{
 			"model_ratio":            fmt.Sprintf("%.2f", modelRatio),
 			"completion_ratio":       fmt.Sprintf("%.2f", completionRatio.InexactFloat64()),
@@ -217,7 +252,7 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, mod
 			"audio_completion_ratio": fmt.Sprintf("%.2f", audioCompletionRatio.InexactFloat64()),
 			"group_ratio":            fmt.Sprintf("%.2f", groupRatio),
 		}))
-	} else {
+	} else if usePrice {
 		logContent = append(logContent, common.NewMessage("Model price {{model_price}}, group ratio {{group_ratio}}", map[string]any{
 			"model_price": fmt.Sprintf("%.2f", modelPrice),
 			"group_ratio": fmt.Sprintf("%.2f", groupRatio),
@@ -225,7 +260,9 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, mod
 	}
 
 	// record all the consume log even if quota is 0
-	if totalTokens == 0 {
+	if relayInfo.IsMeteredRealtime() && *relayInfo.BillingAudioSeconds == 0 {
+		quota = 0
+	} else if totalTokens == 0 && !relayInfo.IsMeteredRealtime() {
 		// in this case, must be some error happened
 		// we cannot just return, because we may have to return the pre-consumed quota
 		quota = 0
@@ -265,7 +302,7 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, mod
 	})
 }
 
-func CalcOpenRouterCacheCreateTokens(usage dto.Usage, priceData types.PriceData) int {
+func CalcOpenRouterCacheCreateTokens(usage dto.Usage, priceData hosttypes.PriceData) int {
 	if priceData.CacheCreationRatio == 1 {
 		return 0
 	}
@@ -348,7 +385,7 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 
 	totalTokens := usage.TotalTokens
 	var logContent []*common.Message
-	if !usePrice {
+	if !usePrice && relayInfo.AudioDurationSource == "" {
 		logContent = append(logContent, common.NewMessage("Model ratio {{model_ratio}}, completion ratio {{completion_ratio}}, audio ratio {{audio_ratio}}, audio completion ratio {{audio_completion_ratio}}, group ratio {{group_ratio}}", map[string]any{
 			"model_ratio":            fmt.Sprintf("%.2f", modelRatio),
 			"completion_ratio":       fmt.Sprintf("%.2f", completionRatio.InexactFloat64()),
@@ -356,7 +393,7 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 			"audio_completion_ratio": fmt.Sprintf("%.2f", audioCompletionRatio.InexactFloat64()),
 			"group_ratio":            fmt.Sprintf("%.2f", groupRatio),
 		}))
-	} else {
+	} else if usePrice {
 		logContent = append(logContent, common.NewMessage("Model price {{model_price}}, group ratio {{group_ratio}}", map[string]any{
 			"model_price": fmt.Sprintf("%.2f", modelPrice),
 			"group_ratio": fmt.Sprintf("%.2f", groupRatio),

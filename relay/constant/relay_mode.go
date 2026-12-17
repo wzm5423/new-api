@@ -54,6 +54,12 @@ const (
 	RelayModeToolsFetch
 )
 
+const RealtimeTranslationPath = "/v1/realtime/translations"
+
+// A transcription socket selects its model after the handshake. Authorize
+// this model before channel selection and pin it on every session update.
+const RealtimeTranscriptionModel = "gpt-live-transcribe"
+
 func Path2RelayMode(path string) int {
 	relayMode := RelayModeUnknown
 	if strings.HasPrefix(path, "/v1/chat/completions") || strings.HasPrefix(path, "/pg/chat/completions") {

@@ -56,6 +56,14 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 		RequestRules: append([]RequestRuleTrace(nil), requestRules...),
 	}
 	headers := normalizeHeaders(request.Headers)
+	var minutes float64
+	if usedVars["audio_minutes"] {
+		seconds := request.AudioSeconds
+		if seconds == nil || !(*seconds >= 0 && *seconds <= MaxAudioSeconds) {
+			return 0, trace, fmt.Errorf("audio_minutes requires measured audio between 0 and %d seconds", MaxAudioSeconds)
+		}
+		minutes = *seconds / 60
+	}
 	imageCount := 1
 	if usedVars["image_count"] {
 		if request.ImageCount != nil {
@@ -68,19 +76,20 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 	}
 
 	env := map[string]any{
-		"image_count": float64(imageCount),
-		"p":           params.P,
-		"c":           params.C,
-		"len":         params.Len,
-		"cr":          params.CR,
-		"cc":          params.CC,
-		"cc1h":        params.CC1h,
-		"cc12h":       params.CC12h,
-		"img":         params.Img,
-		"img_cr":      params.ImgCR,
-		"img_o":       params.ImgO,
-		"ai":          params.AI,
-		"ao":          params.AO,
+		"audio_minutes": minutes,
+		"image_count":   float64(imageCount),
+		"p":             params.P,
+		"c":             params.C,
+		"len":           params.Len,
+		"cr":            params.CR,
+		"cc":            params.CC,
+		"cc1h":          params.CC1h,
+		"cc12h":         params.CC12h,
+		"img":           params.Img,
+		"img_cr":        params.ImgCR,
+		"img_o":         params.ImgO,
+		"ai":            params.AI,
+		"ao":            params.AO,
 		"tier": func(name string, value float64) float64 {
 			trace.MatchedTier = name
 			trace.Cost = value

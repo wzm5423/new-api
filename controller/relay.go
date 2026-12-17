@@ -82,7 +82,12 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 	if relayFormat == types.RelayFormatOpenAIRealtime {
 		var err error
-		ws, err = upgrader.Upgrade(c.Writer, c.Request, nil)
+		wsUpgrader := upgrader
+		if c.Request.URL.Path == relayconstant.RealtimeTranslationPath || c.Query("intent") == "transcription" {
+			// Use Gorilla's same-origin policy for browser handshakes.
+			wsUpgrader.CheckOrigin = nil
+		}
+		ws, err = wsUpgrader.Upgrade(c.Writer, c.Request, nil)
 		if err != nil {
 			helper.WssError(c, ws, types.NewError(err, types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry()).ToOpenAIError())
 			return

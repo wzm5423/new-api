@@ -481,6 +481,27 @@ test.each([
   }
 )
 
+test.each([
+  ['GPT-Live-Transcribe', '0.017'],
+  ['GPT-Transcribe', '0.0045'],
+  ['GPT-Realtime-Translate', '0.034'],
+])('applies the per-minute price for %s', async (name, price) => {
+  const onBillingExprChange = vi.fn()
+  render(
+    <TieredPricingEditor
+      billingExpr=''
+      requestRuleExpr=''
+      onBillingExprChange={onBillingExprChange}
+      onRequestRuleExprChange={vi.fn()}
+    />
+  )
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name }))
+  expect(onBillingExprChange).toHaveBeenLastCalledWith(
+    `tier("audio", fixed(${price})) * audio_minutes`
+  )
+})
+
 test('keeps the condition tree as the default after switching models and applying presets', async () => {
   const props = {
     requestRuleExpr: '',

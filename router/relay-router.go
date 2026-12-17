@@ -82,9 +82,11 @@ func SetRelayRouter(router *gin.Engine) {
 		// WebSocket 路由（统一到 Relay）
 		wsRouter := relayV1Router.Group("")
 		wsRouter.Use(middleware.Distribute())
-		wsRouter.GET("/realtime", func(c *gin.Context) {
-			controller.Relay(c, types.RelayFormatOpenAIRealtime)
-		})
+		for _, path := range []string{"/realtime", "/realtime/translations"} {
+			wsRouter.GET(path, func(c *gin.Context) {
+				controller.Relay(c, types.RelayFormatOpenAIRealtime)
+			})
+		}
 	}
 	{
 		//http router

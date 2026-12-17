@@ -248,6 +248,24 @@ class BillingRuntime {
       return { value: node.value, integer: node.integer }
     }
     if (node.kind === 'variable') {
+      if (node.name === 'audio_minutes') {
+        const seconds = this.context.audioSeconds
+        if (seconds === undefined) {
+          throw new BillingExpressionError({
+            code: 'missing_context',
+            detail: node.name,
+            position: node.start,
+          })
+        }
+        if (!Number.isFinite(seconds) || seconds < 0 || seconds > 86400) {
+          throw new BillingExpressionError({
+            code: 'number',
+            detail: 'audio seconds must be between 0 and 86400',
+            position: node.start,
+          })
+        }
+        return { value: seconds / 60 }
+      }
       if (node.name === 'image_count') {
         const value = this.context.imageCount ?? 1
         if (!Number.isInteger(value) || value < 1 || value > 128) {
@@ -558,6 +576,9 @@ export function evaluateBillingExpression(
       status: 'success',
       cost: result,
       billingUnit: runtime.billingUnit,
+      ...(compiled.variables.has('audio_minutes')
+        ? { audioSeconds: context.audioSeconds }
+        : {}),
       ...(compiled.variables.has('image_count')
         ? { imageCount: context.imageCount ?? 1 }
         : {}),

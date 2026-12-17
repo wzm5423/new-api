@@ -61,6 +61,7 @@ export type VisualBillingDocument = {
   source: string
   root: VisualPricingNode
   imageCount?: boolean
+  audioMinutes?: boolean
 }
 export type VisualBillingIssue = { id: string; message: string }
 export type VisualBillingSerialization =
@@ -181,6 +182,7 @@ function readVisualPricing(node: ExpressionNode): VisualPricingNode | null {
       term.left.kind !== 'variable' ||
       term.left.name === 'len' ||
       term.left.name === 'image_count' ||
+      term.left.name === 'audio_minutes' ||
       term.right.kind !== 'literal' ||
       typeof term.right.value !== 'number' ||
       term.right.value < 0
@@ -205,9 +207,12 @@ function readVisualPricing(node: ExpressionNode): VisualPricingNode | null {
   }
 }
 
-function imageCountPricingRoot(node: ExpressionNode): ExpressionNode | null {
+function quantityPricingRoot(node: ExpressionNode): ExpressionNode | null {
   if (node.kind !== 'binary' || node.operator !== '*') return null
-  if (node.right.kind === 'variable' && node.right.name === 'image_count') {
+  if (
+    node.right.kind === 'variable' &&
+    (node.right.name === 'image_count' || node.right.name === 'audio_minutes')
+  ) {
     return node.left
   }
   if (node.left.kind === 'variable' && node.left.name === 'image_count') {
@@ -221,10 +226,16 @@ export function parseVisualBillingDocument(
 ): VisualBillingDocument | null {
   const compiled = compileBillingExpression(source)
   if (compiled.status !== 'ready') return null
-  const pricing = imageCountPricingRoot(compiled.ast) ?? compiled.ast
+  const pricing = quantityPricingRoot(compiled.ast) ?? compiled.ast
   const root = readVisualPricing(pricing)
   if (!root) return null
-  const document = { source, root, imageCount: pricing !== compiled.ast }
+  const document = {
+    source,
+    root,
+    imageCount:
+      pricing !== compiled.ast && compiled.variables.has('image_count'),
+    audioMinutes: compiled.variables.has('audio_minutes'),
+  }
   return serializeVisualBillingDocument(document).ok ? document : null
 }
 
@@ -503,9 +514,10 @@ export function serializeVisualBillingDocument(
       ],
     }
   }
-  const pricingOrigin = document.imageCount
-    ? imageCountPricingRoot(original.ast)
-    : original.ast
+  const pricingOrigin =
+    document.imageCount || document.audioMinutes
+      ? quantityPricingRoot(original.ast)
+      : original.ast
   if (!pricingOrigin) {
     return {
       ok: false,

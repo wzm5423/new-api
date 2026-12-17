@@ -95,6 +95,7 @@ export function getModelQuotaType(
   if (model.billing_mode === 'tiered_expr' && model.billing_expr) {
     const compiled = compileBillingExpression(model.billing_expr)
     if (compiled.status === 'ready') {
+      if (compiled.variables.has('audio_minutes')) return QUOTA_TYPES.MINUTE
       if (!compiled.functions.has('fixed')) return QUOTA_TYPES.TOKEN
 
       // Only models whose pricing leaves are all fixed count as per-request.

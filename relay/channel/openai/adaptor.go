@@ -112,6 +112,22 @@ func (a *Adaptor) Init(info *relaycommon.RelayInfo) {
 }
 
 func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {
+	if info.IsMeteredRealtime() {
+		base := strings.TrimSuffix(strings.TrimRight(info.ChannelBaseUrl, "/"), "/v1")
+		if info.ChannelType == constant.ChannelTypeAzure {
+			base = strings.TrimSuffix(base, "/openai") + "/openai"
+		}
+		endpoint, err := url.Parse(base)
+		if err != nil || endpoint.Host == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" ||
+			(endpoint.Scheme != "https" && endpoint.Scheme != "wss") {
+			return "", errors.New("realtime audio requires a secure channel base URL")
+		}
+		if info.RealtimeTranscription {
+			return relaycommon.GetFullRequestURL(base, "/v1/realtime?intent=transcription", info.ChannelType), nil
+		}
+		path := relayconstant.RealtimeTranslationPath + "?model=" + url.QueryEscape(info.UpstreamModelName)
+		return relaycommon.GetFullRequestURL(base, path, info.ChannelType), nil
+	}
 	if info.RelayMode == relayconstant.RelayModeRealtime {
 		if after, ok := strings.CutPrefix(info.ChannelBaseUrl, "https://"); ok {
 			baseUrl := after
@@ -762,6 +778,11 @@ func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, request
 func (a *Adaptor) DoResponse(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (usage any, err *types.NewAPIError) {
 	switch info.RelayMode {
 	case relayconstant.RelayModeRealtime:
+		if info.IsMeteredRealtime() {
+			stats := &dto.RealtimeUsage{}
+			err = relayMeteredAudio(c, info, stats)
+			return stats, err
+		}
 		err, usage = OpenaiRealtimeHandler(c, info)
 	case relayconstant.RelayModeAudioSpeech:
 		usage = OpenaiTTSHandler(c, resp, info)

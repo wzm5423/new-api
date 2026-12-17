@@ -7,10 +7,15 @@ import (
 	"github.com/QuantumNous/new-api/common"
 )
 
+// MaxAudioSeconds bounds measured input per upload or live session.
+const MaxAudioSeconds = 24 * 60 * 60
+
 type RequestInput struct {
 	Headers map[string]string
 	Body    []byte
 	Usage   map[string]any
+	// AudioSeconds is measured by the relay, never taken from a client field.
+	AudioSeconds *float64
 	// ImageCount is a validated billing quantity, separate from the frozen
 	// request's n. Settlement can replace it with the actual returned count.
 	ImageCount *int

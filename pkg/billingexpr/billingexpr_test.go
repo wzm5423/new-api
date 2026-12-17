@@ -11,6 +11,38 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestAudioMinutePrice(t *testing.T) {
+	const expression = `tier("input", fixed(0.034)) * audio_minutes`
+	snap := &billingexpr.BillingSnapshot{
+		ExprString: expression, ExprHash: billingexpr.ExprHashString(expression),
+		GroupRatio: 1.2, QuotaPerUnit: 500000,
+	}
+	for _, tc := range []struct {
+		seconds float64
+		quota   int
+	}{{0, 0}, {0.2, 68}, {2.4, 816}, {3, 1020}, {90, 30600}, {billingexpr.MaxAudioSeconds, 29376000}} {
+		got, err := billingexpr.ComputeTieredQuotaWithRequest(snap, billingexpr.TokenParams{P: 100}, billingexpr.RequestInput{AudioSeconds: &tc.seconds})
+		require.NoError(t, err)
+		assert.Equal(t, tc.quota, got.ActualQuotaAfterGroup)
+		require.NotNil(t, got.FixedPrice)
+		assert.Equal(t, 0.034, *got.FixedPrice)
+	}
+	_, err := billingexpr.ComputeTieredQuota(snap, billingexpr.TokenParams{})
+	require.Error(t, err)
+	for _, seconds := range []float64{-1, math.NaN(), math.Inf(1), billingexpr.MaxAudioSeconds + 1} {
+		_, err := billingexpr.ComputeTieredQuotaWithRequest(snap, billingexpr.TokenParams{}, billingexpr.RequestInput{AudioSeconds: &seconds})
+		require.Error(t, err)
+	}
+	for _, invalid := range []string{
+		`tier("x", p) * audio_minutes`, `tier("x", fixed(-1)) * audio_minutes`,
+		expression + " * audio_minutes", expression + " * image_count",
+		`true ? tier("a", fixed(1)) : ` + expression,
+	} {
+		_, err := billingexpr.CompileFromCache(invalid)
+		require.Error(t, err, invalid)
+	}
+}
+
 func TestFixedPriceBranches(t *testing.T) {
 	const expression = `(len <= 32000 ? tier("short", fixed(0.01)) : tier("long", p * 2 + c * 8)) * (param("fast") == true ? 2 : 1)`
 	for _, tc := range []struct {

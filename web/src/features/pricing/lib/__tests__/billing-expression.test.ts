@@ -394,6 +394,59 @@ describe('local billing expression evaluation', () => {
   )
 })
 
+describe('audio minute pricing', () => {
+  const source = 'tier("translation", fixed(0.034)) * audio_minutes'
+
+  test('a visual price edit preserves fractional minutes and the log unit', () => {
+    const document = parseVisualBillingDocument(source)
+    assert(document && document.root.kind === 'tier' && document.audioMinutes)
+    document.root.fixedPrice = '0.04'
+    const updated = serializeVisualBillingDocument(document)
+    assert(updated.ok)
+    expect(updated.source).toBe(source.replace('0.034', '0.04'))
+    expect(
+      evaluateBillingExpression(updated.source, { audioSeconds: 7.5 })
+    ).toMatchObject({
+      status: 'success',
+      cost: 5000,
+      audioSeconds: 7.5,
+    })
+    expect(
+      getTieredBillingSummary({
+        billing_mode: 'tiered_expr',
+        billing_unit: 'request',
+        fixed_price: 0.034,
+        audio_seconds: 3,
+        matched_tier: 'translation',
+        expr_b64: btoa(source),
+      })?.priceEntries
+    ).toEqual([
+      {
+        field: 'fixedPrice',
+        shortLabel: 'Per minute',
+        price: 0.034,
+        unit: 'minute',
+      },
+    ])
+  })
+
+  test('missing and out-of-range durations never simulate a free or per-call request', () => {
+    expect(evaluateBillingExpression(source, {}).status).toBe('missing_context')
+    for (const audioSeconds of [-1, 86401, Infinity, Number.NaN]) {
+      expect(evaluateBillingExpression(source, { audioSeconds }).status).toBe(
+        'invalid'
+      )
+    }
+    for (const expr of [
+      'p * audio_minutes',
+      `${source} * audio_minutes`,
+      `${source} * 2`,
+    ]) {
+      expect(compileBillingExpression(expr).status).toBe('invalid')
+    }
+  })
+})
+
 describe('visual billing document', () => {
   test('adding a condition to per-image pricing keeps image quantity outside the whole pricing tree', () => {
     const document = parseVisualBillingDocument(

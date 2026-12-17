@@ -137,6 +137,21 @@ const PRESET_GROUPS: PresetGroup[] = [
         label: 'GPT-5.4',
         expr: 'len <= 272000 ? tier("standard", p * 2.5 + c * 15 + cr * 0.25) : tier("long_context", p * 5 + c * 22.5 + cr * 0.5)',
       },
+      {
+        key: 'gpt-realtime-translate',
+        label: 'GPT-Realtime-Translate',
+        expr: 'tier("audio", fixed(0.034)) * audio_minutes',
+      },
+      {
+        key: 'gpt-live-transcribe',
+        label: 'GPT-Live-Transcribe',
+        expr: 'tier("audio", fixed(0.017)) * audio_minutes',
+      },
+      {
+        key: 'gpt-transcribe',
+        label: 'GPT-Transcribe',
+        expr: 'tier("audio", fixed(0.0045)) * audio_minutes',
+      },
     ],
   },
   {
@@ -818,6 +833,16 @@ function CostEstimator({
     ]
   )
 
+  if (usedVariables.has('audio_minutes')) {
+    return (
+      <RequestSimulation
+        expression={fullExpr}
+        currency={currency}
+        mode='token'
+      />
+    )
+  }
+
   if (result.error === 'task usage') {
     return (
       <Alert>
@@ -1329,7 +1354,7 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
           </p>
         )}
 
-        {editorMode === 'visual' && (
+        {editorMode === 'visual' && !visualDocument?.audioMinutes && (
           <div className='space-y-3 border-t pt-3'>
             <div className='space-y-1'>
               <h4 className='text-sm font-medium'>

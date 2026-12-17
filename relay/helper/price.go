@@ -6,15 +6,18 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/relayconvert/reasoning"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
@@ -76,6 +79,9 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 	// Check if this model uses tiered_expr billing
 	if billing_setting.GetBillingMode(billingModelName) == billing_setting.BillingModeTieredExpr {
 		return modelPriceHelperTiered(c, info, billingModelName, promptTokens, groupRatioInfo)
+	}
+	if info.IsMeteredRealtime() {
+		return hosttypes.PriceData{}, errors.New("realtime audio requires audio_minutes pricing")
 	}
 
 	var preConsumedQuota int
@@ -373,7 +379,10 @@ func modelPriceHelperTiered(c *gin.Context, info *relaycommon.RelayInfo, billing
 			}
 		}
 	}
-	if info.RelayFormat == types.RelayFormatOpenAIRealtime && fixedPricing {
+	if info.IsMeteredRealtime() && !usedVars["audio_minutes"] {
+		return hosttypes.PriceData{}, errors.New("realtime audio requires audio_minutes pricing")
+	}
+	if info.RelayFormat == types.RelayFormatOpenAIRealtime && fixedPricing && !info.IsMeteredRealtime() {
 		return hosttypes.PriceData{}, fmt.Errorf("fixed pricing is not supported for Realtime requests")
 	}
 
@@ -385,6 +394,29 @@ func modelPriceHelperTiered(c *gin.Context, info *relaycommon.RelayInfo, billing
 	requestInput, err := ResolveIncomingBillingExprRequestInput(c, info, usedVars["param"])
 	if err != nil {
 		return hosttypes.PriceData{}, err
+	}
+	if usedVars["audio_minutes"] {
+		switch {
+		case info.IsMeteredRealtime():
+			info.BillingAudioSeconds = new(float64)
+			info.AudioDurationSource = "pcm"
+		case info.RelayMode == relayconstant.RelayModeAudioTranscription || info.RelayMode == relayconstant.RelayModeAudioTranslation:
+			// Duration pricing must still measure the file when ordinary
+			// token estimation is disabled.
+			if !constant.CountToken && info.BillingAudioSeconds == nil {
+				if _, err := service.CountRequestToken(c, &types.TokenCountMeta{}, info); err != nil {
+					return hosttypes.PriceData{}, err
+				}
+			}
+			if info.BillingAudioSeconds == nil || *info.BillingAudioSeconds <= 0 {
+				return hosttypes.PriceData{}, errors.New("audio_minutes requires one measurable input file")
+			}
+			info.AudioDurationSource = "file"
+		default:
+			return hosttypes.PriceData{}, errors.New("audio_minutes requires an audio input endpoint")
+		}
+		info.ForcePreConsume = true
+		requestInput.AudioSeconds = new(*info.BillingAudioSeconds)
 	}
 	if usedVars["image_count"] {
 		requestInput, err = ResolveImageBillingRequestInput(c, info, requestInput)

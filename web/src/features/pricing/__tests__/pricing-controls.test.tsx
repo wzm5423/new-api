@@ -181,6 +181,15 @@ describe('pricing controls', () => {
       matches: ['task'],
     },
     {
+      name: 'audio input priced per minute despite a fixed unit price',
+      pricing: {
+        quota_type: 1,
+        billing_mode: 'tiered_expr',
+        billing_expr: 'tier("audio", fixed(0.034)) * audio_minutes',
+      },
+      matches: ['minute'],
+    },
+    {
       name: 'unparseable dynamic pricing retaining its legacy category',
       pricing: {
         quota_type: 1,
@@ -207,6 +216,7 @@ describe('pricing controls', () => {
       for (const [quotaType, label] of [
         ['token', 'Token-based'],
         ['request', 'Per Request'],
+        ['minute', 'Per minute'],
         ['task', 'Task billing'],
       ]) {
         const included = matches.includes(quotaType)

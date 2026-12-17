@@ -126,37 +126,38 @@ var (
 
 // compileEnvPrototypeV1 is the v1 type-checking prototype used at compile time.
 var compileEnvPrototypeV1 = map[string]any{
-	"image_count": float64(1),
-	"p":           float64(0),
-	"c":           float64(0),
-	"len":         float64(0),
-	"cr":          float64(0),
-	"cc":          float64(0),
-	"cc1h":        float64(0),
-	"cc12h":       float64(0),
-	"img":         float64(0),
-	"img_cr":      float64(0),
-	"img_o":       float64(0),
-	"ai":          float64(0),
-	"ao":          float64(0),
-	"tier":        func(string, float64) float64 { return 0 },
-	"fixed":       func(float64) float64 { return 0 },
-	"_trace":      func(int, bool, float64) float64 { return 1 },
-	"_trace_int":  func(int, bool, int) int { return 1 },
-	"header":      func(string) string { return "" },
-	"param":       func(string) any { return nil },
-	"u":           func(string) any { return nil },
-	"has":         func(any, string) bool { return false },
-	"hour":        func(string) int { return 0 },
-	"minute":      func(string) int { return 0 },
-	"weekday":     func(string) int { return 0 },
-	"month":       func(string) int { return 0 },
-	"day":         func(string) int { return 0 },
-	"max":         math.Max,
-	"min":         math.Min,
-	"abs":         math.Abs,
-	"ceil":        math.Ceil,
-	"floor":       math.Floor,
+	"audio_minutes": float64(0),
+	"image_count":   float64(1),
+	"p":             float64(0),
+	"c":             float64(0),
+	"len":           float64(0),
+	"cr":            float64(0),
+	"cc":            float64(0),
+	"cc1h":          float64(0),
+	"cc12h":         float64(0),
+	"img":           float64(0),
+	"img_cr":        float64(0),
+	"img_o":         float64(0),
+	"ai":            float64(0),
+	"ao":            float64(0),
+	"tier":          func(string, float64) float64 { return 0 },
+	"fixed":         func(float64) float64 { return 0 },
+	"_trace":        func(int, bool, float64) float64 { return 1 },
+	"_trace_int":    func(int, bool, int) int { return 1 },
+	"header":        func(string) string { return "" },
+	"param":         func(string) any { return nil },
+	"u":             func(string) any { return nil },
+	"has":           func(any, string) bool { return false },
+	"hour":          func(string) int { return 0 },
+	"minute":        func(string) int { return 0 },
+	"weekday":       func(string) int { return 0 },
+	"month":         func(string) int { return 0 },
+	"day":           func(string) int { return 0 },
+	"max":           math.Max,
+	"min":           math.Min,
+	"abs":           math.Abs,
+	"ceil":          math.Ceil,
+	"floor":         math.Floor,
 }
 
 func getCompileEnv(version int) map[string]any {
@@ -205,7 +206,16 @@ func compileEntryFromCacheByHash(exprStr, hash string) (*cachedEntry, error) {
 		identifier, ok := node.(*ast.IdentifierNode)
 		return ok && identifier.Value == "fixed"
 	}) != nil
-	if fixedPricing {
+	if ast.Find(tree.Node, func(node ast.Node) bool {
+		id, ok := node.(*ast.IdentifierNode)
+		return ok && id.Value == "audio_minutes"
+	}) != nil {
+		// A live stream must have a stable, linear unit price. Re-evaluating
+		// a clock or a condition must not reprice already submitted samples.
+		if err := validateAudioPrice(tree.Node); err != nil {
+			return nil, fmt.Errorf("expr compile error: %w", err)
+		}
+	} else if fixedPricing {
 		if err := validateFixedPricingTree(tree.Node); err != nil {
 			return nil, fmt.Errorf("expr compile error: %w", err)
 		}
@@ -325,7 +335,7 @@ func UsedVarsByHash(exprStr, hash string) map[string]bool {
 // chatQuantityVars are the quantities a chat request fills: the token counts of
 // its response and the image count it asks for. Task usage billing has none of
 // them, so there the token counts would read 0 and image_count 1.
-var chatQuantityVars = []string{"p", "c", "len", "cr", "cc", "cc1h", "cc12h", "img", "img_cr", "img_o", "ai", "ao", "image_count"}
+var chatQuantityVars = []string{"p", "c", "len", "cr", "cc", "cc1h", "cc12h", "img", "img_cr", "img_o", "ai", "ao", "image_count", "audio_minutes"}
 
 // UsesChatQuantities reports whether an expression reads a chat request
 // quantity, including in branches the current request would not evaluate.

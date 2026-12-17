@@ -22,6 +22,7 @@ import {
   normalizeTierLabel,
   parseTiersFromExpr,
   splitBillingExprAndRequestRules,
+  fixedPriceLabels,
   type ParsedTier,
 } from '@/features/pricing/lib/billing-expr'
 import {
@@ -323,7 +324,7 @@ export interface TieredBillingSummary {
     field: string
     shortLabel: string
     price: number
-    unit?: 'request' | 'image'
+    unit?: 'request' | 'image' | 'minute'
   }>
 }
 
@@ -364,6 +365,10 @@ export function getTieredBillingSummary(
     other.fixed_price >= 0
   ) {
     const fixedPrice = other.fixed_price
+    const { shortLabel, unit } = fixedPriceLabels({
+      imageCount: other.image_count !== undefined,
+      audioMinutes: other.audio_seconds !== undefined,
+    })
     const actualTier = tiers.find(
       (entry) =>
         normalizeTierLabel(entry.label) ===
@@ -382,25 +387,25 @@ export function getTieredBillingSummary(
       priceEntries: [
         {
           field: 'fixedPrice',
-          shortLabel:
-            other.image_count !== undefined ? 'Per image' : 'Per-call',
+          shortLabel,
           price: fixedPrice,
-          unit: other.image_count !== undefined ? 'image' : 'request',
+          unit,
         },
       ],
     }
   }
   if (!tier) return null
   if (tier.billingUnit === 'request' && typeof tier.fixedPrice === 'number') {
+    const { shortLabel, unit } = fixedPriceLabels(tier)
     return {
       tiers,
       tier,
       priceEntries: [
         {
           field: 'fixedPrice',
-          shortLabel: tier.imageCount ? 'Per image' : 'Per-call',
+          shortLabel,
           price: tier.fixedPrice,
-          unit: tier.imageCount ? 'image' : 'request',
+          unit,
         },
       ],
     }

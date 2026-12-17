@@ -12,6 +12,13 @@ const deepSeekFlashExpr = deepSeekPeak + ` ? tier("peak", p * 0.3 + cr * 0.006 +
 // Built-in token prices use actual USD per million tokens. Keep new model
 // defaults here instead of splitting them across the legacy ratio tables.
 var builtinBillingExpr = map[string]string{
+	// https://developers.openai.com/api/docs/models/gpt-realtime-translate
+	// USD per input audio minute. Do not synthesize audio tokens.
+	"gpt-realtime-translate": `tier("audio", fixed(0.034)) * audio_minutes`,
+	// https://developers.openai.com/api/docs/models/gpt-live-transcribe
+	"gpt-live-transcribe": `tier("audio", fixed(0.017)) * audio_minutes`,
+	// https://developers.openai.com/api/docs/models/gpt-transcribe
+	"gpt-transcribe": `tier("audio", fixed(0.0045)) * audio_minutes`,
 	// https://developers.openai.com/api/docs/pricing (Standard, 2026-09-09).
 	// The Images API reports image output in output_tokens, normalized to c.
 	"gpt-image-2":            `tier("standard", p * 5 + cr * 1.25 + img * 8 + img_cr * 2 + c * 30)`,

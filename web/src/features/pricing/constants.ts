@@ -70,6 +70,7 @@ export const QUOTA_TYPES = {
   ALL: 'all',
   TOKEN: 'token',
   REQUEST: 'request',
+  MINUTE: 'minute',
   TASK: 'task',
 } as const
 
@@ -83,6 +84,7 @@ export function getQuotaTypeLabels(
     [QUOTA_TYPES.ALL]: t('All Models'),
     [QUOTA_TYPES.TOKEN]: t('Token-based'),
     [QUOTA_TYPES.REQUEST]: t('Per Request'),
+    [QUOTA_TYPES.MINUTE]: t('Per minute'),
     [QUOTA_TYPES.TASK]: t('Task billing'),
   }
 }

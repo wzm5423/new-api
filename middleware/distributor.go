@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -515,8 +516,21 @@ func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 		modelRequest.Model = req.Model
 	}
 	if strings.HasPrefix(c.Request.URL.Path, "/v1/realtime") {
-		//wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-10-01
-		modelRequest.Model = c.Query("model")
+		query, err := url.ParseQuery(c.Request.URL.RawQuery)
+		switch {
+		case c.Request.URL.Path == relayconstant.RealtimeTranslationPath:
+			if err != nil || len(query) != 1 || len(query["model"]) != 1 || strings.TrimSpace(query.Get("model")) == "" {
+				return nil, false, errors.New("realtime translation requires a single model query parameter")
+			}
+			modelRequest.Model = query.Get("model")
+		case query.Has("intent"):
+			if err != nil || len(query) != 1 || len(query["intent"]) != 1 || query.Get("intent") != "transcription" {
+				return nil, false, errors.New("expected only intent=transcription for realtime transcription")
+			}
+			modelRequest.Model = relayconstant.RealtimeTranscriptionModel
+		default:
+			modelRequest.Model = query.Get("model")
+		}
 	}
 	if strings.HasPrefix(c.Request.URL.Path, "/v1/moderations") {
 		if modelRequest.Model == "" {

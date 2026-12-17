@@ -33,6 +33,7 @@ import {
   tryParseRequestRuleExpr,
   type BillingVar,
   type ParsedTaskTier,
+  fixedPriceLabels,
   type ParsedTier,
 } from './billing-expr'
 import { compileBillingExpression } from './billing-expression/parser'
@@ -77,7 +78,7 @@ export type DynamicPriceEntry = {
   formattedRange?: string
   minValue?: number
   maxValue?: number
-  unit: 'token' | BillingUsageUnit | 'request' | 'image'
+  unit: 'token' | BillingUsageUnit | 'request' | 'image' | 'minute'
   unitLabel?: string | Record<string, string>
   variable?: BillingVar
   description?: string | Record<string, string>
@@ -136,6 +137,7 @@ export function getDynamicPriceUnitLabelKey(
   if (entry.unit === 'token' && !entry.variable) return '1M token'
   if (entry.unit === 'request') return 'request'
   if (entry.unit === 'image') return 'image'
+  if (entry.unit === 'minute') return 'minute'
   return null
 }
 
@@ -300,12 +302,10 @@ export function getDynamicPriceEntries(
       {
         key: 'fixed',
         field: 'fixedPrice',
-        label: tier.imageCount ? 'Price per image' : 'Price per request',
-        shortLabel: tier.imageCount ? 'Per image' : 'Per-call',
+        ...fixedPriceLabels(tier),
         labelKind: 'i18n',
         value: tier.fixedPrice,
         formatted: formatTaskUsageUnitPrice(tier.fixedPrice, options),
-        unit: tier.imageCount ? 'image' : 'request',
       },
     ]
   }
@@ -586,6 +586,7 @@ export function getDynamicPricingSummary(
           (entry) =>
             entry.unit === 'request' ||
             entry.unit === 'image' ||
+            entry.unit === 'minute' ||
             PRIMARY_DYNAMIC_FIELDS.has(entry.field)
         ),
     secondaryEntries: isTaskUsage
@@ -596,6 +597,7 @@ export function getDynamicPricingSummary(
           (entry) =>
             entry.unit !== 'request' &&
             entry.unit !== 'image' &&
+            entry.unit !== 'minute' &&
             !PRIMARY_DYNAMIC_FIELDS.has(entry.field)
         ),
     isTaskUsage,

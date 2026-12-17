@@ -518,7 +518,27 @@ export function compileBillingExpression(source: string): CompilationResult {
         cond: source.slice(node.condition.start, node.condition.end),
       })
     })
-    if (dependencies.functions.has('fixed')) {
+    if (dependencies.variables.has('audio_minutes')) {
+      // A live stream must have one immutable, non-negative unit price.
+      if (
+        ast.kind !== 'binary' ||
+        ast.operator !== '*' ||
+        ast.right.kind !== 'variable' ||
+        ast.right.name !== 'audio_minutes' ||
+        ast.left.kind !== 'call' ||
+        ast.left.name !== 'tier' ||
+        ast.left.args[0].kind !== 'literal' ||
+        ast.left.args[1].kind !== 'call' ||
+        ast.left.args[1].name !== 'fixed'
+      ) {
+        throw new BillingExpressionError({
+          code: 'type',
+          detail: 'Use tier(name, fixed(USD per minute)) * audio_minutes',
+          position: ast.start,
+        })
+      }
+      validateFixedPricingTree(ast.left, requestRules)
+    } else if (dependencies.functions.has('fixed')) {
       validateFixedPricingTree(ast, requestRules)
     }
     result = {

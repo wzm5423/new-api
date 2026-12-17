@@ -34,7 +34,10 @@ import {
   formatPricingAmount,
   type PricingCurrency,
 } from '@/features/model-pricing/currency'
-import { BILLING_VARS } from '@/features/pricing/lib/billing-expr'
+import {
+  BILLING_VARS,
+  fixedPriceLabels,
+} from '@/features/pricing/lib/billing-expr'
 import { formatBillingCondition } from '@/features/pricing/lib/billing-expression/condition-display'
 import {
   visualConditionExpression,
@@ -58,6 +61,7 @@ import { VisualConditionTree } from './visual-condition-tree'
 type PricingNodeProps = {
   modelName?: string
   imageCount?: boolean
+  audioMinutes?: boolean
   showImageRequestHint?: boolean
   node: VisualPricingNode
   source: string
@@ -93,6 +97,7 @@ function PricingTierFields(
           />
         </div>
         <Button
+          disabled={props.audioMinutes}
           type='button'
           variant='outline'
           size='sm'
@@ -121,6 +126,7 @@ function PricingTierFields(
         cacheMode={props.cacheMode}
         onCacheModeChange={props.onCacheModeChange}
         imageCount={props.imageCount}
+        audioMinutes={props.audioMinutes}
         currency={props.currency}
         billingUnit={node.billingUnit}
         fixedPrice={node.fixedPrice}
@@ -187,6 +193,7 @@ function PricingRuleCard(
   const node = props.node
   const [open, setOpen] = useState(props.first)
   const tier = node.kind === 'tier' ? node : node.yes
+  const fixed = fixedPriceLabels(props)
   const [cacheMode, setCacheMode] = useState(() =>
     getCachePricingMode(
       tier.kind === 'tier' ? tier.prices.map((price) => price.variable) : [],
@@ -270,13 +277,10 @@ function PricingRuleCard(
               <span className='flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums'>
                 {tier.billingUnit === 'request' ? (
                   <span>
-                    {props.imageCount
-                      ? t('Price per image')
-                      : t('Price per request')}
-                    :{' '}
+                    {t(fixed.label)}:{' '}
                     {formatPricingAmount(tier.fixedPrice, props.currency) ||
                       '—'}
-                    /{props.imageCount ? t('image') : t('request')}
+                    /{t(fixed.unit)}
                     {props.showImageRequestHint && (
                       <span className='text-muted-foreground mt-1 block'>
                         {t(
@@ -446,6 +450,7 @@ export function VisualBillingDocumentEditor(props: {
       <PricingRuleList
         modelName={props.modelName}
         imageCount={props.document.imageCount}
+        audioMinutes={props.document.audioMinutes}
         showImageRequestHint={props.showImageRequestHint}
         node={props.document.root}
         prefix=''

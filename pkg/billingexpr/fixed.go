@@ -26,6 +26,35 @@ func containsPricingMarker(node ast.Node) bool {
 	}) != nil
 }
 
+// The fixed-price validator checks the name, literal amount and v1 scaling.
+func validateAudioPrice(node ast.Node) error {
+	invalid := fmt.Errorf("audio_minutes requires tier(name, fixed(USD per minute)) * audio_minutes")
+	product, ok := node.(*ast.BinaryNode)
+	if !ok || product.Operator != "*" {
+		return invalid
+	}
+	quantity, ok := product.Right.(*ast.IdentifierNode)
+	if !ok || quantity.Value != "audio_minutes" {
+		return invalid
+	}
+	tier, ok := product.Left.(*ast.CallNode)
+	if !ok || len(tier.Arguments) != 2 {
+		return invalid
+	}
+	if _, literal := tier.Arguments[0].(*ast.StringNode); !literal {
+		return invalid
+	}
+	price, ok := tier.Arguments[1].(*ast.CallNode)
+	if !ok {
+		return invalid
+	}
+	fixed, ok := price.Callee.(*ast.IdentifierNode)
+	if !ok || fixed.Value != "fixed" {
+		return invalid
+	}
+	return validateFixedPricingTree(tier)
+}
+
 func isRequestPriceMultiplier(node ast.Node) bool {
 	if identifier, ok := node.(*ast.IdentifierNode); ok && identifier.Value == "image_count" {
 		return true

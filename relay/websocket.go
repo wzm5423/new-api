@@ -5,8 +5,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/pkg/wsmanager"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
@@ -17,15 +19,20 @@ import (
 
 func WssHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.NewAPIError) {
 	info.InitChannelMeta(c)
+	if info.IsMeteredRealtime() {
+		if info.ChannelType != constant.ChannelTypeOpenAI && !(info.RealtimeTranslation && info.ChannelType == constant.ChannelTypeAzure) {
+			return types.NewError(fmt.Errorf("channel does not support this realtime audio mode"), types.ErrorCodeInvalidApiType, types.ErrOptionWithSkipRetry())
+		}
+		if err := helper.ModelMappedHelper(c, info, nil); err != nil {
+			return types.NewError(err, types.ErrorCodeChannelModelMappedError, types.ErrOptionWithSkipRetry())
+		}
+	}
 
 	adaptor := GetAdaptor(info.ApiType)
 	if adaptor == nil {
 		return types.NewError(fmt.Errorf("invalid api type: %d", info.ApiType), types.ErrorCodeInvalidApiType, types.ErrOptionWithSkipRetry())
 	}
 	adaptor.Init(info)
-	//var requestBody io.Reader
-	//firstWssRequest, _ := c.Get("first_wss_request")
-	//requestBody = bytes.NewBuffer(firstWssRequest.([]byte))
 
 	statusCodeMappingStr := c.GetString("status_code_mapping")
 	resp, err := adaptor.DoRequest(c, info, nil)
@@ -50,6 +57,14 @@ func WssHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.
 		defer unregister()
 	}
 
+	if info.IsMeteredRealtime() {
+		// No response.done. Once connected, never replay
+		// client audio. Settle the submitted portion on every exit.
+		usage, relayError := adaptor.DoResponse(c, nil, info)
+		newAPIError = relayError
+		service.PostWssConsumeQuota(c, info, info.OriginModelName, usage.(*dto.RealtimeUsage), nil)
+		return newAPIError
+	}
 	usage, newAPIError := adaptor.DoResponse(c, nil, info)
 	if newAPIError != nil {
 		// reset status code 重置状态码

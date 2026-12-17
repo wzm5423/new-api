@@ -56,6 +56,31 @@ export type BillingVar = {
   group?: string
 }
 
+export function fixedPriceLabels(quantity: {
+  imageCount?: boolean
+  audioMinutes?: boolean
+}) {
+  if (quantity.audioMinutes) {
+    return {
+      label: 'Price per minute',
+      shortLabel: 'Per minute',
+      unit: 'minute',
+    } as const
+  }
+  if (quantity.imageCount) {
+    return {
+      label: 'Price per image',
+      shortLabel: 'Per image',
+      unit: 'image',
+    } as const
+  }
+  return {
+    label: 'Price per request',
+    shortLabel: 'Per-call',
+    unit: 'request',
+  } as const
+}
+
 export const BILLING_VARS: BillingVar[] = [
   {
     key: 'p',
@@ -272,6 +297,8 @@ export type TierCondition = {
 }
 
 export type ParsedTier = {
+  imageCount?: boolean
+  audioMinutes?: boolean
   billingUnit?: 'token' | 'request'
   fixedPrice?: number
   conditionText?: string
@@ -303,6 +330,7 @@ function mapTokenTier(
   return {
     label: tier.label,
     ...(tier.imageCount ? { imageCount: true } : {}),
+    ...(tier.audioMinutes ? { audioMinutes: true } : {}),
     conditions: tier.conditions,
     ...(tier.billingUnit === 'request'
       ? { billingUnit: tier.billingUnit, fixedPrice: tier.fixedPrice }

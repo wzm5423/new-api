@@ -229,8 +229,17 @@ func smokeTestExpr(exprStr string) error {
 		{Len: math.MaxInt32, ImgCR: math.MaxInt32},
 	}
 
+	requests := billingExprSmokeRequests()
+	if billingexpr.UsedVars(exprStr)["audio_minutes"] {
+		vectors = []billingexpr.TokenParams{{}}
+		requests = []billingexpr.RequestInput{
+			{AudioSeconds: new(0.0)},
+			{AudioSeconds: new(0.5)},
+			{AudioSeconds: new(float64(billingexpr.MaxAudioSeconds))},
+		}
+	}
 	for _, v := range vectors {
-		for _, request := range billingExprSmokeRequests() {
+		for _, request := range requests {
 			result, _, err := billingexpr.RunExprWithRequest(exprStr, v, request)
 			if err != nil {
 				return fmt.Errorf("vector {p=%g, c=%g}: run failed: %w", v.P, v.C, err)

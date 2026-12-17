@@ -212,7 +212,7 @@ tier("base", p * 0.43 + c * 3.06 + img * 0.78 + ai * 3.81 + ao * 15.11)
 with a $0.01 base price for one successful HTTP/SSE request. Other leaves may
 still use token pricing. Group ratios and request multipliers continue to apply;
 existing tool surcharges are calculated separately and added as before. A stream
-does not incur a fixed fee per chunk. Realtime and task usage expressions reject
+does not incur a fixed fee per chunk. Ordinary Realtime and task usage expressions reject
 `fixed()` before upstream submission or reservation.
 
 The amount must be a finite, non-negative numeric literal whose v1 scaled value
@@ -239,6 +239,32 @@ carry `estimated_billing_unit` and `estimated_fixed_price`; consume logs append
 the actual values to `other`. An explicit zero price is present in these fields.
 Older snapshots and logs need no migration. The expression remains the sole
 pricing configuration.
+
+### Audio input minutes
+
+`tier("audio", fixed(0.034)) * audio_minutes` charges USD 0.034 per input
+minute. Three seconds cost USD 0.0017 before the group multiplier. The tier
+name and price must be literals. The quantity must appear once, on the right
+of the product. Conditions, extra factors and token charges are invalid.
+
+* On `/v1/realtime/translations`, the gateway measures mono PCM16 at 24 kHz.
+  It reserves against cumulative samples before forwarding and settles the
+  bytes written on close or disconnect. Idle time, translated audio and
+  subtitle timestamps do not increase the charge. Source transcription
+  would select another model and is unsupported.
+* On `/v1/realtime?intent=transcription`, the gateway authorizes
+  `gpt-live-transcribe` before opening the socket. Use a transcription
+  session with mono PCM16 at 24 kHz and commit each turn manually. An
+  acknowledged item's first valid duration receipt replaces that turn's
+  sample estimate. Other turns keep their PCM duration even on disconnect.
+* On `/v1/audio/transcriptions` and `/v1/audio/translations`, this pricing
+  is opt-in. The gateway measures one uploaded file before submission.
+  An OpenAI JSON receipt with `usage.type = "duration"` and valid positive
+  `usage.seconds` takes precedence. Otherwise the measured input applies.
+  Token estimates and client-supplied duration fields never set the price.
+
+The maximum input is 86,400 seconds per request. The consumption log records
+`audio_seconds` and `audio_source` (`pcm`, `file`, `upstream` or `mixed`).
 
 ### Request Rules (appended after `|||`)
 

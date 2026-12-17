@@ -76,6 +76,8 @@ export function RequestSimulation(props: RequestSimulationProps) {
   const bodyId = useId()
   const headersId = useId()
   const timeId = useId()
+  const audioSecondsId = useId()
+  const [audioSeconds, setAudioSeconds] = useState('60')
   const imageCountId = useId()
   const [imageCount, setImageCount] = useState('1')
   const compiled = useMemo(
@@ -170,6 +172,7 @@ export function RequestSimulation(props: RequestSimulationProps) {
       }
     }
     return evaluateBillingExpression(props.expression, {
+      audioSeconds: audioSeconds === '' ? undefined : Number(audioSeconds),
       imageCount: Number(imageCount),
       tokens: props.tokens,
       usage,
@@ -181,6 +184,7 @@ export function RequestSimulation(props: RequestSimulationProps) {
     })
   }, [
     open,
+    audioSeconds,
     imageCount,
     body,
     headers,
@@ -221,6 +225,23 @@ export function RequestSimulation(props: RequestSimulationProps) {
         {t('Request simulation')}
       </CollapsibleTrigger>
       <CollapsibleContent className='mt-3 space-y-4'>
+        {compiled.status === 'ready' &&
+          compiled.variables.has('audio_minutes') && (
+            <Field>
+              <FieldLabel htmlFor={audioSecondsId}>
+                {t('Audio input (seconds)')}
+              </FieldLabel>
+              <Input
+                id={audioSecondsId}
+                type='number'
+                min={0}
+                max={86400}
+                step='any'
+                value={audioSeconds}
+                onChange={(event) => setAudioSeconds(event.target.value)}
+              />
+            </Field>
+          )}
         {usesImageCount && (
           <Field>
             <FieldLabel htmlFor={imageCountId}>
@@ -357,7 +378,9 @@ export function RequestSimulation(props: RequestSimulationProps) {
                 success.cost / (props.mode === 'token' ? 1_000_000 : 1),
                 props.currency
               )}
-              {success.billingUnit === 'request' && `/${t('request')}`}
+              {success.billingUnit === 'request' &&
+                success.audioSeconds === undefined &&
+                `/${t('request')}`}
             </p>
             {success.matchedTier && (
               <Badge variant='outline'>

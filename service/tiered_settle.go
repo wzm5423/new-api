@@ -257,6 +257,9 @@ func TryTieredSettle(relayInfo *relaycommon.RelayInfo, params billingexpr.TokenP
 		requestInput.ImageCount = snap.EstimatedImageCount
 	}
 
+	if requestInput.AudioSeconds != nil && relayInfo.BillingAudioSeconds != nil {
+		requestInput.AudioSeconds = relayInfo.BillingAudioSeconds
+	}
 	tr, err := billingexpr.ComputeTieredQuotaWithRequest(snap, params, requestInput)
 	if err != nil {
 		quota = relayInfo.FinalPreConsumedQuota

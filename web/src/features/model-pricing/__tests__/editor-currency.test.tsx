@@ -834,6 +834,32 @@ it('keeps custom raw expressions byte-for-byte intact on currency changes', asyn
   ).toBeVisible()
 })
 
+it('edits a minute price and simulates seconds without a token or request charge', async () => {
+  const user = userEvent.setup()
+  const editor = renderEditor({
+    billingMode: 'tiered_expr',
+    billingExpr: 'tier("audio", fixed(0.034)) * audio_minutes',
+  })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Price per minute' }), {
+    target: { value: '0.04' },
+  })
+  expect((await commit(editor.ref))?.billingExpr).toBe(
+    'tier("audio", fixed(0.04)) * audio_minutes'
+  )
+  expect(screen.queryByText('Token estimator')).not.toBeInTheDocument()
+  expect(screen.queryByText('Add rule group')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Request simulation' }))
+  fireEvent.change(
+    screen.getByRole('spinbutton', { name: 'Audio input (seconds)' }),
+    {
+      target: { value: '7.5' },
+    }
+  )
+  expect(screen.getByText(/Simulated request cost/).textContent).toBe(
+    'Simulated request cost: $0.005'
+  )
+})
+
 it('keeps time pricing and request rules unchanged when opening the simulator', async () => {
   const user = userEvent.setup()
   const expression =

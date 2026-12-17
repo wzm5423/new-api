@@ -9,6 +9,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/dto"
@@ -124,6 +125,21 @@ func OpenaiSTTHandler(c *gin.Context, resp *http.Response, info *relaycommon.Rel
 	// 写入新的 response body
 	service.IOCopyBytesGracefully(c, resp, responseBody)
 
+	if info.AudioDurationSource == "file" {
+		var receipt struct {
+			Usage struct {
+				Type    string   `json:"type"`
+				Seconds *float64 `json:"seconds"`
+			} `json:"usage"`
+		}
+		if common.Unmarshal(responseBody, &receipt) == nil && receipt.Usage.Type == "duration" {
+			if seconds := receipt.Usage.Seconds; seconds != nil && *seconds > 0 && *seconds <= billingexpr.MaxAudioSeconds {
+				info.BillingAudioSeconds = seconds
+				info.AudioDurationSource = "upstream"
+			}
+		}
+	}
+
 	var responseData struct {
 		Usage *dto.Usage `json:"usage"`
 	}
@@ -141,6 +157,10 @@ func OpenaiSTTHandler(c *gin.Context, resp *http.Response, info *relaycommon.Rel
 	}
 
 	usage := &dto.Usage{}
+	if info.AudioDurationSource == "file" || info.AudioDurationSource == "upstream" {
+		// Do not report the file's token estimate as actual upstream usage.
+		return nil, usage
+	}
 	usage.PromptTokens = info.GetEstimatePromptTokens()
 	usage.CompletionTokens = 0
 	usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens

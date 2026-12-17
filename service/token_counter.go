@@ -83,6 +83,9 @@ func CountRequestToken(c *gin.Context, meta *types.TokenCountMeta, info *relayco
 			if err != nil {
 				return 0, fmt.Errorf("error getting audio duration: %v", err)
 			}
+			if len(fileHeaders) == 1 && len(multiForm.File) == 1 && len(multiForm.Value["file"]) == 0 && len(multiForm.Value["model"]) == 1 {
+				info.BillingAudioSeconds = &duration
+			}
 			// duration 来自用户上传文件的元数据，可被伪造成天文数字或负数。
 			// 负值会让 token 估算变成负数（低估预扣费），先钳到 0 再转换。
 			if duration < 0 {
